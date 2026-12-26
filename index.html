@@ -48,7 +48,7 @@
       <button onclick="flyView('ms49')">四十九初（现状精模）</button>
       <button onclick="flyView('hf')">红房子风貌</button>
       <button onclick="flyView('bridge')">长江斜拉桥</button>
-      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" title="按 H 键恢复文字面板">简洁模式（按H恢复）</button>
+      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" onclick="toggleCompactMode()">简洁模式（按H恢复）</button>
     </div>
     <div id="status">正在加载…</div>
   </div>
@@ -184,7 +184,7 @@ for (const lb of window.__LABELS) {
   lblGroup.add(sp); lblMeshes.push(sp);
 }
 
-const MANIFEST = {"core": {"file": "core_static.glb", "rawBytes": 80501772, "compBytes": 19340959, "parts": ["model_chunks/core_000.bin", "model_chunks/core_001.bin", "model_chunks/core_002.bin"]}, "pres": {"file": "present_2026.glb", "rawBytes": 368672, "compBytes": 180986, "parts": ["model_chunks/pres_000.bin"]}};
+const MANIFEST = {"core": {"file": "core_static.glb", "rawBytes": 80057712, "compBytes": 19236448, "parts": ["model_chunks/core_000.bin", "model_chunks/core_001.bin", "model_chunks/core_002.bin"]}, "pres": {"file": "present_2026.glb", "rawBytes": 368672, "compBytes": 180986, "parts": ["model_chunks/pres_000.bin"]}};
 async function loadGlbChunks(key) {
   const info = MANIFEST[key];
   const bufs = new Array(info.parts.length);
@@ -349,8 +349,7 @@ window.toggleCompactMode = function(force) {
   lblGroup.visible = !on && document.getElementById('chkLbl').checked;
   let restoreBtn = document.getElementById('btnExitCompact');
   if (on) {
-    if (restoreBtn) restoreBtn.remove();
-    if (false) {
+    if (!restoreBtn) {
       restoreBtn = document.createElement('button');
       restoreBtn.id = 'btnExitCompact';
       restoreBtn.textContent = '退出简洁模式 (H)';
@@ -360,12 +359,13 @@ window.toggleCompactMode = function(force) {
       restoreBtn.onclick = () => window.toggleCompactMode(false);
       document.body.appendChild(restoreBtn);
     }
-    if (restoreBtn) restoreBtn.remove();
+    restoreBtn.style.display = 'none';
   } else if (restoreBtn) {
     restoreBtn.style.display = 'none';
     updateLabelsVis();
   }
 };
+window.addEventListener('pointerdown', (e) => { if (window.__compactMode && e.button === 1) { e.preventDefault(); window.toggleCompactMode(false); } });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'h' || e.key === 'H') window.toggleCompactMode();
 });
