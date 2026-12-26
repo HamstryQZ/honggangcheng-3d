@@ -93,56 +93,117 @@ const loadmsg = document.getElementById('loadmsg');
 const loadbar = document.getElementById('loadbar');
 function setProg(p, msg) { loadbar.style.width = Math.round(p*100)+'%'; if(msg) loadmsg.textContent = msg; }
 
-// Load GLBs via GLTFLoader
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8ec3f0);
+scene.fog = new THREE.Fog(0x9cc9f2, 2600, 6200);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, logarithmicDepthBuffer:true, powerPreference:'high-performance', preserveDrawingBuffer:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.8, 18000);
+// Three coords: x east, y up, z = -north
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 12;
+controls.maxDistance = 4200;
+
+// Lighting: bright warm sun + cool sky hemisphere (realistic shadow contrast without washing out)
+const hemi = new THREE.HemisphereLight(0xd9ecff, 0x4a5540, 1.25);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e2, 2.6);
+sun.position.set(-650, 1050, 620);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+const scCam = sun.shadow.camera;
+scCam.left = -950; scCam.right = 950; scCam.top = 950; scCam.bottom = -950; scCam.near = 50; scCam.far = 3200;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.6;
+scene.add(sun);
+scene.add(sun.target);
+
+// Sky dome via Sky shader
+const sky = new Sky();
+sky.scale.setScalar(18000);
+const su = sky.material.uniforms;
+su['turbidity'].value = 4.5;
+su['rayleigh'].value = 1.8;
+su['mieCoefficient'].value = 0.004;
+su['mieDirectionalG'].value = 0.82;
+const phi = THREE.MathUtils.degToRad(90 - 48);
+const theta = THREE.MathUtils.degToRad(145);
+const sunPos = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+su['sunPosition'].value.copy(sunPos);
+scene.add(sky);
+
+// Load GLBs via GLTFLoader.parse(ArrayBuffer)
 const loader = new GLTFLoader();
-const MANIFEST = {"core": {"file": "core_static.glb", "rawBytes": 80501772, "compBytes": 19340959, "parts": ["model_chunks/core_000.bin", "model_chunks/core_001.bin", "model_chunks/core_002.bin"]}, "pres": {"file": "present_2026.glb", "rawBytes": 368672, "compBytes": 180986, "parts": ["model_chunks/pres_000.bin"]}};
-async function decompressChunks(key, onProg) {
-  const info = MANIFEST[key];
-  const bufs = new Array(info.parts.length);
-  let done = 0;
-  async function fetchPart(i) {
-    const r = await fetch('./' + info.parts[i]);
-    if (!r.ok) throw new Error('分片下载失败 HTTP ' + r.status);
-    bufs[i] = new Uint8Array(await r.arrayBuffer());
-    done++;
-    if (onProg) onProg(done / info.parts.length);
-  }
-  // Concurrent downloads (6 at a time) for speed:
-  let next = 0;
-  const workers = Array.from({length: Math.min(6, info.parts.length)}, async () => {
-    while (next < info.parts.length) { const i = next++; await fetchPart(i); }
+function parseGlb(buf) {
+  return new Promise((resolve, reject) => {
+    loader.parse(buf, '', gltf => resolve(gltf.scene), err => reject(err));
   });
-  await Promise.all(workers);
-  const compBlob = new Blob(bufs);
-  const ds = new DecompressionStream('deflate');
-  return await new Response(compBlob.stream().pipeThrough(ds)).arrayBuffer();
-}
-async function loadGlbChunks(key) {
-  const rawBuf = await decompressChunks(key, p => setProg((key==='core'?0.1:0.8) + p*(key==='core'?0.7:0.15), key==='core' ? '正在下载并解压现状三维模型…' : '正在加载补充现状层…'));
-  return await new Promise((resolve, reject) => loader.parse(rawBuf, '', gltf => resolve(gltf.scene), err => reject(err)));
 }
 
 const groups = { core:new THREE.Group(), future:new THREE.Group(), present:new THREE.Group(), schematic:new THREE.Group() };
 Object.values(groups).forEach(g => scene.add(g));
+
 let mode = 'present';
 const lblGroup = new THREE.Group(); lblGroup.visible = false; scene.add(lblGroup);
 const lblMeshes = [];
+
 function makeLabelSprite(text, kind) {
-  const c = document.createElement('canvas'); const ctx = c.getContext('2d'); const fs = 30;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  const fs = 30;
   ctx.font = `bold ${fs}px "Microsoft YaHei", sans-serif`;
-  const w = Math.ceil(ctx.measureText(text).width) + 34; c.width = w; c.height = 52;
+  const w = Math.ceil(ctx.measureText(text).width) + 34;
+  c.width = w; c.height = 52;
   ctx.font = `bold ${fs}px "Microsoft YaHei", sans-serif`;
-  ctx.fillStyle = 'rgba(12,22,34,0.82)'; ctx.beginPath(); ctx.roundRect(2,2,w-4,48,12); ctx.fill();
-  ctx.strokeStyle = '#6fb8ff'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = 'rgba(12,22,34,0.82)';
+  ctx.beginPath(); ctx.roundRect(2,2,w-4,48,12); ctx.fill();
+  ctx.strokeStyle = kind==='red' ? '#e2543e' : (kind==='keep' ? '#e8d3a8' : '#6fb8ff');
+  ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#f4f8fc'; ctx.fillText(text, 17, 36);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, depthTest:false, transparent:true }));
-  sp.scale.set(w*0.55, 28, 1); return sp;
+  sp.scale.set(w*0.55, 28, 1);
+  return sp;
 }
-for (const lb of (window.__LABELS || [])) {
+for (const lb of window.__LABELS) {
   const sp = makeLabelSprite(lb.text, lb.kind);
-  sp.position.set(lb.x, lb.y, lb.z); sp.userData = { layer: lb.layer, scheLbl: lb.scheLbl };
+  sp.position.set(lb.x, lb.y, lb.z);
+  sp.userData = { layer: lb.layer, scheLbl: lb.scheLbl };
   lblGroup.add(sp); lblMeshes.push(sp);
+}
+
+const MANIFEST = {"core": {"file": "core_static.glb", "rawBytes": 80501772, "compBytes": 19340959, "parts": ["model_chunks/core_000.bin", "model_chunks/core_001.bin", "model_chunks/core_002.bin"]}, "pres": {"file": "present_2026.glb", "rawBytes": 368672, "compBytes": 180986, "parts": ["model_chunks/pres_000.bin"]}};
+async function loadGlbChunks(key) {
+  const info = MANIFEST[key];
+  const bufs = new Array(info.parts.length);
+  let done = 0, next = 0;
+  const workers = Array.from({length: Math.min(6, info.parts.length)}, async () => {
+    while (next < info.parts.length) {
+      const i = next++;
+      const r = await fetch('./' + info.parts[i]);
+      if (!r.ok) throw new Error('模型分片下载失败 HTTP ' + r.status);
+      bufs[i] = new Uint8Array(await r.arrayBuffer());
+      done++;
+      setProg(0.08 + 0.65*(done/info.parts.length), '正在下载现状三维模型（' + Math.round(done/info.parts.length*100) + '%）…');
+    }
+  });
+  await Promise.all(workers);
+  setProg(0.78, '正在解压并装配三维模型…');
+  const ds = new DecompressionStream('deflate');
+  const rawBuf = await new Response(new Blob(bufs).stream().pipeThrough(ds)).arrayBuffer();
+  return await new Promise((resolve, reject) => loader.parse(rawBuf, '', gltf => resolve(gltf.scene), err => reject(err)));
 }
 
 try {
@@ -151,10 +212,10 @@ try {
   try {
     const mPres = await loadGlbChunks('pres');
     groups.present.add(mPres);
-  } catch (e) { console.warn('optional pres layer skipped', e); }
+  } catch (e) { console.warn('optional layer skipped', e); }
 } catch (err) {
   console.error(err);
-  loadmsg.textContent = '模型加载出错：' + err.message + '（请使用普通浏览器打开网页链接）';
+  loadmsg.textContent = '模型加载出错：' + err.message;
   throw err;
 }
 
@@ -178,13 +239,11 @@ Object.values(groups).forEach(setupMeshes);
 
 window.setMode = function(m) {
   mode = m;
-  document.getElementById('mFuture').classList.toggle('active', m==='future');
+  document.getElementById('mFuture').classList.toggle('active', m==='future'); document.getElementById('mFuture').style.display = 'none'; document.getElementById('mBlend').style.display = 'none';
   document.getElementById('mPresent').classList.toggle('active', m==='present');
   document.getElementById('mBlend').classList.toggle('active', m==='blend');
   groups.present.visible = (m === 'present' || m === 'blend');
   groups.future.visible  = (m === 'future' || m === 'blend');
-  document.getElementById('mFuture').style.display = 'none';
-  document.getElementById('mBlend').style.display = 'none';
   groups.schematic.visible = (m === 'future') && document.getElementById('chkSche').checked;
   updateScheOpacity(m === 'blend');
   updateLabelsVis();
