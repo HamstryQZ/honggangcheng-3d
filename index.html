@@ -48,7 +48,7 @@
       <button onclick="flyView('ms49')">四十九初（现状精模）</button>
       <button onclick="flyView('hf')">红房子风貌</button>
       <button onclick="flyView('bridge')">长江斜拉桥</button>
-      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" onclick="toggleCompactMode()">简洁模式（隐藏文字）</button>
+      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" title="按 H 键恢复文字面板">简洁模式（按H恢复）</button>
     </div>
     <div id="status">正在加载…</div>
   </div>
@@ -349,7 +349,8 @@ window.toggleCompactMode = function(force) {
   lblGroup.visible = !on && document.getElementById('chkLbl').checked;
   let restoreBtn = document.getElementById('btnExitCompact');
   if (on) {
-    if (!restoreBtn) {
+    if (restoreBtn) restoreBtn.remove();
+    if (false) {
       restoreBtn = document.createElement('button');
       restoreBtn.id = 'btnExitCompact';
       restoreBtn.textContent = '退出简洁模式 (H)';
@@ -359,7 +360,7 @@ window.toggleCompactMode = function(force) {
       restoreBtn.onclick = () => window.toggleCompactMode(false);
       document.body.appendChild(restoreBtn);
     }
-    restoreBtn.style.display = 'block';
+    if (restoreBtn) restoreBtn.remove();
   } else if (restoreBtn) {
     restoreBtn.style.display = 'none';
     updateLabelsVis();
