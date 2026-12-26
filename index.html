@@ -33,11 +33,11 @@
   #topbar .panel { padding: 8px 10px !important; max-width: 100% !important; }
   #topbar .title { font-size: 14px !important; margin-bottom: 4px !important; }
   #topbar .modes { display: flex !important; flex-wrap: wrap !important; gap: 5px !important; margin-top: 4px !important; }
-  #topbar button { padding: 7px 9px !important; font-size: 12px !important; min-height: 34px !important; border-radius: 6px !important; }
-  #status { font-size: 11px !important; max-height: 36px !important; overflow: hidden !important; line-height: 1.35 !important; }
+  #topbar button { padding: 7px 9px !important; font-size: 12px !important; min-height: 40px !important; border-radius: 6px !important; }
+  #status { font-size: 11px !important; font-size: 0 !important; }
   #rightpanel { display: none !important; }  /* keep mobile screen clean; compact mode hides everything else */
   #legend { display: none !important; }
-  #loadmsg { font-size: 14px !important; }
+  #status::after { content: '单指旋转 · 双指缩放平移 · 双击回简洁模式'; font-size: 11px !important; color: #b9cde0; } #loadmsg { font-size: 14px !important; }
 }
 
 </style>
@@ -61,7 +61,7 @@
       <button onclick="flyView('ms49')">四十九初（现状精模）</button>
       <button onclick="flyView('hf')">红房子风貌</button>
       <button onclick="flyView('bridge')">长江斜拉桥</button>
-      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" onclick="toggleCompactMode()">简洁模式（按H恢复）</button>
+      <button id="btnCompact" style="background:#2b7a4b;color:#fff;font-weight:700" onclick="toggleCompactMode()">简洁模式</button>
     </div>
     <div id="status">正在加载…</div>
   </div>
